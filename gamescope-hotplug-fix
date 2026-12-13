@@ -9,6 +9,7 @@ RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 DELAY=${DELAY:-2}         # seconds to wait after the monitor is back
 OFF_TIME=${OFF_TIME:-2}   # seconds the output stays off
 POLL=${POLL:-1}
+COOLDOWN=${COOLDOWN:-10} # minimum pause after a cycle
 
 log() { printf '%s\n' "gamescope-hotplug-fix: $*"; }
 
@@ -21,7 +22,10 @@ connected() { # names of the connected connectors, one per line
     done
 }
 
-ctl() { GAMESCOPE_WAYLAND_DISPLAY=$display gamescopectl "$@"; }
+# A hung gamescopectl must not leave the service stuck with the screen off.
+limit=()
+command -v timeout >/dev/null && limit=(timeout 10)
+ctl() { GAMESCOPE_WAYLAND_DISPLAY=$display ${limit[@]+"${limit[@]}"} gamescopectl "$@"; }
 
 asleep=0
 wake() {
@@ -44,6 +48,7 @@ cycle() {
     ctl drm_sleep_external_screen 1 || log "could not turn the screen off"
     sleep "$OFF_TIME"
     wake
+    sleep "$COOLDOWN"
 }
 
 # Never leave the screen off if the service is stopped halfway.
