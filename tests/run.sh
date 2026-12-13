@@ -7,7 +7,7 @@ mkdir -p "$t/drm/card1-DP-1" "$t/bin" "$t/run"
 printf '#!/bin/sh\necho "$GAMESCOPE_WAYLAND_DISPLAY $*" >> "%s/calls"\n' "$t" > "$t/bin/gamescopectl"
 chmod +x "$t/bin/gamescopectl"; : > "$t/calls"
 status() { echo "$1" > "$t/drm/card1-DP-1/status"; }
-start() { PATH="$t/bin:$PATH" SYSFS="$t/drm" XDG_RUNTIME_DIR="$t/run" SKIP_SOCKET_CHECK=1 DELAY=1 OFF_TIME=${1:-0.2} POLL=0.2 COOLDOWN=0.2 "$here/gamescope-hotplug-fix" & pid=$!; }
+start() { PATH="$t/bin:$PATH" SYSFS="$t/drm" XDG_RUNTIME_DIR="$t/run" SKIP_SOCKET_CHECK=1 DELAY=1 OFF_TIME=${1:-0.2} POLL=0.2 COOLDOWN=${2:-0} "$here/gamescope-hotplug-fix" & pid=$!; }
 expect() { [ "$(cat "$t/calls")" = "$1" ] || { echo "FAIL $2: got [$(cat "$t/calls")]"; exit 1; }; echo "ok   $2"; }
 on=$'gs-0 drm_sleep_external_screen 1\ngs-0 drm_sleep_external_screen 0'
 
@@ -18,3 +18,6 @@ status disconnected; sleep 0.6; status connected; sleep 2.5; expect "$on" "one c
 : > "$t/calls"; status disconnected; sleep 0.6; status connected; sleep 0.5; status disconnected; sleep 2; expect "" "gone again during the delay"
 kill "$pid"; wait "$pid" || true
 start 30; sleep 0.6; status connected; sleep 2.5; kill "$pid"; pkill -P "$pid" sleep || true; wait "$pid" || true; expect "$on" "screen restored when stopped halfway"
+: > "$t/calls"; status connected; start 0.2 5; sleep 0.6; status disconnected; sleep 0.6; status connected; sleep 2
+status disconnected; sleep 0.6; status connected; sleep 1; expect "$on" "second reconnect waits for the cooldown"
+sleep 6; expect "$on"$'\n'"$on" "and is not lost"

@@ -9,7 +9,7 @@ RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 DELAY=${DELAY:-2}         # seconds to wait after the monitor is back
 OFF_TIME=${OFF_TIME:-2}   # seconds the output stays off
 POLL=${POLL:-1}
-COOLDOWN=${COOLDOWN:-10} # minimum pause after a cycle
+COOLDOWN=${COOLDOWN:-10} # minimum whole seconds between two cycles
 
 log() { printf '%s\n' "gamescope-hotplug-fix: $*"; }
 
@@ -42,13 +42,16 @@ wake() {
 cycle() {
     display=$(sed -n 's/^GAMESCOPE_WAYLAND_DISPLAY=//p' "$RUNTIME/gamescope-environment" 2>/dev/null | tail -n 1)
     # No gamescope session (desktop, for example): nothing to do.
-    [ -n "$display" ] && [ -S "$RUNTIME/$display" -o -n "${SKIP_SOCKET_CHECK:-}" ] || return 0
+    [ -n "$display" ] || return 0
+    if [ ! -S "$RUNTIME/$display" ] && [ -z "${SKIP_SOCKET_CHECK:-}" ]; then
+        log "$1 is back, but there is no socket at $RUNTIME/$display"
+        return 0
+    fi
     log "$1 is back, cycling the output"
     asleep=1
     ctl drm_sleep_external_screen 1 || log "could not turn the screen off"
     sleep "$OFF_TIME"
     wake
-    sleep "$COOLDOWN"
 }
 
 # Never leave the screen off if the service is stopped halfway.
@@ -56,18 +59,22 @@ trap wake EXIT
 trap 'exit 0' INT TERM
 
 previous=$(connected)
+last=
 while sleep "$POLL"; do
-    current=$(connected)
-    for c in $current; do
+    seen=
+    for c in $(connected); do
         case $'\n'"$previous"$'\n' in
             *$'\n'"$c"$'\n'*) ;;
             *)
+                # Too soon after a cycle: leave it out, so it is handled later.
+                [ -n "$last" ] && [ $((SECONDS - last)) -lt "$COOLDOWN" ] && continue
                 sleep "$DELAY"
                 case $'\n'"$(connected)"$'\n' in
-                    *$'\n'"$c"$'\n'*) cycle "$c" ;;
+                    *$'\n'"$c"$'\n'*) cycle "$c"; last=$SECONDS ;;
                 esac
                 ;;
         esac
+        seen+=$c$'\n'
     done
-    previous=$current
+    previous=${seen%$'\n'}
 done
