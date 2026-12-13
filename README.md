@@ -21,7 +21,7 @@ The recovery commands come from the report in gamescope#2597.
 Experimental.
 
 - The two commands brought the picture back on CachyOS, RTX 4070 Super, nvidia-open 620.85.02, gamescope 3.17.0, 5120x1440 at 144 Hz with HDR and VRR over DisplayPort, when run 30 seconds after the reconnect (confirmed by eye once). A run at 15 seconds also ended with a working picture, but the black screen before it was not confirmed.
-- The service that runs them automatically, with its 2 second delay, has only been tested with a simulated monitor so far.
+- The service, with its default 2 second delay, has run once on the same PC, about 3 seconds after the reconnect, and the picture was fine afterwards. The monitor had been off for 5 minutes, shorter than in the failures seen there, so this run does not prove that the black screen would have happened without it.
 
 ## Install
 
