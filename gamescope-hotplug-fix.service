@@ -1,0 +1,9 @@
+[Unit]
+Description=Bring the picture back after a monitor reconnect in gamescope
+
+[Service]
+ExecStart=%h/.local/bin/gamescope-hotplug-fix
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

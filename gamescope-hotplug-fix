@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Workaround for a black screen in gamescope on NVIDIA after the monitor is
+# switched off and on again (ValveSoftware/gamescope#2597): when a connector
+# comes back, turn gamescope's external screen off and on once.
+set -u
+
+SYSFS=${SYSFS:-/sys/class/drm}
+RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+DELAY=${DELAY:-2}         # seconds to wait after the monitor is back
+OFF_TIME=${OFF_TIME:-2}   # seconds the output stays off
+POLL=${POLL:-1}
+
+log() { printf '%s\n' "gamescope-hotplug-fix: $*"; }
+
+connected() { # names of the connected connectors, one per line
+    local f s
+    for f in "$SYSFS"/card*-*/status; do
+        [ -r "$f" ] || continue
+        read -r s < "$f" || continue
+        if [ "$s" = connected ]; then f=${f%/status}; printf '%s\n' "${f##*/}"; fi
+    done
+}
+
+ctl() { GAMESCOPE_WAYLAND_DISPLAY=$display gamescopectl "$@"; }
+
+asleep=0
+wake() {
+    [ "$asleep" = 1 ] || return 0
+    local i
+    for i in 1 2 3 4 5; do
+        if ctl drm_sleep_external_screen 0; then asleep=0; return 0; fi
+        sleep 1
+    done
+    log "could not turn the screen back on"
+    return 1
+}
+
+cycle() {
+    display=$(sed -n 's/^GAMESCOPE_WAYLAND_DISPLAY=//p' "$RUNTIME/gamescope-environment" 2>/dev/null | tail -n 1)
+    # No gamescope session (desktop, for example): nothing to do.
+    [ -n "$display" ] && [ -S "$RUNTIME/$display" -o -n "${SKIP_SOCKET_CHECK:-}" ] || return 0
+    log "$1 is back, cycling the output"
+    asleep=1
+    ctl drm_sleep_external_screen 1 || log "could not turn the screen off"
+    sleep "$OFF_TIME"
+    wake
+}
+
+# Never leave the screen off if the service is stopped halfway.
+trap wake EXIT
+trap 'exit 0' INT TERM
+
+previous=$(connected)
+while sleep "$POLL"; do
+    current=$(connected)
+    for c in $current; do
+        case $'\n'"$previous"$'\n' in
+            *$'\n'"$c"$'\n'*) ;;
+            *)
+                sleep "$DELAY"
+                case $'\n'"$(connected)"$'\n' in
+                    *$'\n'"$c"$'\n'*) cycle "$c" ;;
+                esac
+                ;;
+        esac
+    done
+    previous=$current
+done
