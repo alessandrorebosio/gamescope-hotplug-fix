@@ -30,7 +30,6 @@ ctl() { GAMESCOPE_WAYLAND_DISPLAY=$display ${limit[@]+"${limit[@]}"} gamescopect
 asleep=0
 wake() {
     [ "$asleep" = 1 ] || return 0
-
     for _ in 1 2 3 4 5; do
         if ctl drm_sleep_external_screen 0; then asleep=0; return 0; fi
         sleep 1
